@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Azure.Communication.Email;
 using Azure.Identity;
 using DoctorAppointment.Api;
@@ -10,6 +11,8 @@ var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 
 builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.Configure<ClinicOptions>(config.GetSection("Clinic"));
@@ -39,7 +42,11 @@ else
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    // Unreadable requests are the caller's mistake (4xx), not a server error.
+    StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : 500,
+});
 app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())

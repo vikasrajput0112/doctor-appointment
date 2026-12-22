@@ -1,5 +1,15 @@
 export interface Clinic { name: string; timeZone: string; today: string; maxDaysAhead: number }
-export interface Doctor { id: number; name: string; specialty: string; slotMinutes: number }
+export interface Location { id: number; name: string }
+export interface Doctor {
+  id: number
+  name: string
+  department: string
+  specialty: string
+  /** Missing for doctors who only consult online. */
+  locationId: number | null
+  slotMinutes: number
+}
+export type VisitType = 'InPerson' | 'Online'
 export interface Appointment {
   token: string
   doctorName: string
@@ -8,9 +18,12 @@ export interface Appointment {
   endUtc: string
   status: 'Confirmed' | 'Cancelled'
   patientName: string
+  visitType: VisitType
+  location: string | null
 }
 export interface BookingRequest {
   doctorId: number
+  visitType: VisitType
   startUtc: string
   patientName: string
   patientEmail: string
@@ -39,6 +52,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   clinic: () => call<Clinic>('/clinic'),
+  locations: () => call<Location[]>('/locations'),
   doctors: () => call<Doctor[]>('/doctors'),
   slots: (doctorId: number, date: string) => call<string[]>(`/doctors/${doctorId}/slots?date=${date}`),
   book: (request: BookingRequest) =>

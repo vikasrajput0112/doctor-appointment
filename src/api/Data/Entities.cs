@@ -1,10 +1,23 @@
 namespace DoctorAppointment.Api.Data;
 
+/// <summary>A city where the hospital has a branch.</summary>
+public class Location
+{
+    public int Id { get; set; }
+    public required string Name { get; set; }
+}
+
 public class Doctor
 {
     public int Id { get; set; }
     public required string Name { get; set; }
+    public required string Department { get; set; }
     public required string Specialty { get; set; }
+
+    /// <summary>Where the doctor sees patients in person. Null means online consultations only.</summary>
+    public int? LocationId { get; set; }
+    public Location? Location { get; set; }
+
     public int SlotMinutes { get; set; } = 15;
     public bool IsActive { get; set; } = true;
     public List<DoctorSchedule> Schedules { get; set; } = [];
@@ -32,6 +45,8 @@ public class DoctorLeave
 
 public enum AppointmentStatus { Confirmed, Cancelled }
 
+public enum VisitType { InPerson, Online }
+
 public class Appointment
 {
     public Guid Id { get; set; }
@@ -41,6 +56,12 @@ public class Appointment
 
     public int DoctorId { get; set; }
     public Doctor? Doctor { get; set; }
+    public VisitType VisitType { get; set; }
+
+    /// <summary>Branch to visit, kept as booked even if the doctor moves later. Null for online.</summary>
+    public int? LocationId { get; set; }
+    public Location? Location { get; set; }
+
     public DateTime StartTimeUtc { get; set; }
     public DateTime EndTimeUtc { get; set; }
     public AppointmentStatus Status { get; set; }

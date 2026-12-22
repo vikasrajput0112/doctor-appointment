@@ -18,6 +18,7 @@ public class NotificationProcessor(
         var now = clock.GetUtcNow().UtcDateTime;
         var due = await db.Notifications.AsNoTracking()
             .Include(n => n.Appointment!).ThenInclude(a => a.Doctor)
+            .Include(n => n.Appointment!).ThenInclude(a => a.Location)
             .Where(n => n.SentUtc == null && n.NextAttemptUtc <= now && n.Attempts < MaxAttempts)
             .OrderBy(n => n.NextAttemptUtc)
             .Take(50)
@@ -61,12 +62,16 @@ public class NotificationProcessor(
         var when = clinic.ToLocal(a.StartTimeUtc).ToString("dddd, d MMMM yyyy 'at' h:mm tt", CultureInfo.InvariantCulture);
         var link = $"{clinic.WebsiteUrl.TrimEnd('/')}/#/booking/{a.AccessToken}";
 
+        var visit = a.VisitType == VisitType.Online
+            ? "This is an online consultation. We will contact you with the details for joining."
+            : $"This is an in-person visit{(a.Location is { } place ? $" at our {place.Name} hospital" : "")}.";
+
         var (subject, text) = item.Type switch
         {
             NotificationType.Confirmation => ("Appointment confirmed",
-                $"Your appointment with {a.Doctor!.Name} is confirmed for {when}.\n\nView or cancel it here:\n{link}"),
+                $"Your appointment with {a.Doctor!.Name} is confirmed for {when}.\n{visit}\n\nView or cancel it here:\n{link}"),
             NotificationType.Reminder => ("Appointment reminder",
-                $"This is a reminder of your appointment with {a.Doctor!.Name} on {when}.\n\nView or cancel it here:\n{link}"),
+                $"This is a reminder of your appointment with {a.Doctor!.Name} on {when}.\n{visit}\n\nView or cancel it here:\n{link}"),
             NotificationType.Cancellation => ("Appointment cancelled",
                 $"Your appointment with {a.Doctor!.Name} on {when} has been cancelled."),
             _ => throw new InvalidOperationException($"Unknown notification type {item.Type}."),

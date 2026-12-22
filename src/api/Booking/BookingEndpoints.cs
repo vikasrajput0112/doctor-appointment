@@ -16,9 +16,15 @@ public static class BookingEndpoints
             DateOnly.FromDateTime(clinic.Value.ToLocal(clock.GetUtcNow().UtcDateTime)),
             clinic.Value.MaxDaysAhead));
 
+        api.MapGet("/locations", (AppDbContext db, CancellationToken ct) => db.Locations.AsNoTracking()
+            .OrderBy(l => l.Name)
+            .Select(l => new LocationResponse(l.Id, l.Name))
+            .ToListAsync(ct));
+
         api.MapGet("/doctors", (AppDbContext db, CancellationToken ct) => db.Doctors.AsNoTracking()
             .Where(d => d.IsActive).OrderBy(d => d.Name)
-            .Select(d => new DoctorResponse(d.Id, d.Name, d.Specialty, d.SlotMinutes))
+            .Select(d => new DoctorResponse(
+                d.Id, d.Name, d.Department, d.Specialty, d.LocationId, d.SlotMinutes))
             .ToListAsync(ct));
 
         api.MapGet("/doctors/{id:int}/slots", async (int id, DateOnly date, BookingService booking, CancellationToken ct) =>
@@ -38,6 +44,8 @@ public static class BookingEndpoints
                 BookingOutcome.Booked => Results.Created(
                     $"/api/appointments/{appointment!.AccessToken}", AppointmentResponse.From(appointment)),
                 BookingOutcome.DoctorNotFound => Results.NotFound(),
+                BookingOutcome.OnlineOnly => Results.Problem(
+                    "This doctor offers online consultations only.", statusCode: 400),
                 _ => Results.Problem("This slot is no longer available. Please choose another time.", statusCode: 409),
             };
         });

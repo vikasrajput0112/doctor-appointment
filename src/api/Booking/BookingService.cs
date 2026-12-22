@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace DoctorAppointment.Api.Booking;
 
-public enum BookingOutcome { Booked, DoctorNotFound, SlotUnavailable }
+public enum BookingOutcome { Booked, DoctorNotFound, SlotUnavailable, OnlineOnly }
 public enum CancelOutcome { Cancelled, NotFound, AlreadyStarted }
 
 public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, TimeProvider clock)
@@ -62,13 +62,18 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
         if (free is null) return (BookingOutcome.DoctorNotFound, null);
         if (!free.Contains(start)) return (BookingOutcome.SlotUnavailable, null);
 
-        var doctor = await db.Doctors.SingleAsync(d => d.Id == request.DoctorId, ct);
+        var doctor = await db.Doctors.Include(d => d.Location).SingleAsync(d => d.Id == request.DoctorId, ct);
+        var inPerson = request.VisitType == VisitType.InPerson;
+        if (inPerson && doctor.Location is null) return (BookingOutcome.OnlineOnly, null);
+
         var appointment = new Appointment
         {
             Id = Guid.NewGuid(),
             AccessToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
             DoctorId = doctor.Id,
             Doctor = doctor,
+            VisitType = request.VisitType!.Value,
+            Location = inPerson ? doctor.Location : null,
             StartTimeUtc = start,
             EndTimeUtc = start.AddMinutes(doctor.SlotMinutes),
             Status = AppointmentStatus.Confirmed,
@@ -99,7 +104,8 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
     }
 
     public Task<Appointment?> FindAsync(string token, CancellationToken ct) =>
-        db.Appointments.AsNoTracking().Include(a => a.Doctor).SingleOrDefaultAsync(a => a.AccessToken == token, ct);
+        db.Appointments.AsNoTracking().Include(a => a.Doctor).Include(a => a.Location)
+            .SingleOrDefaultAsync(a => a.AccessToken == token, ct);
 
     public async Task<CancelOutcome> CancelAsync(string token, CancellationToken ct)
     {

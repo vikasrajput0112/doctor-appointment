@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using DoctorAppointment.Api.Booking;
 using DoctorAppointment.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DoctorAppointment.Api.Tests;
 
 /// <summary>
-/// The demo doctor works 10:00-13:00 and 17:00-20:00 India time, Monday to Saturday, in 15 minute slots.
+/// Every sample doctor works 10:00-13:00 and 17:00-20:00 India time, Monday to Saturday, in 15 minute slots.
 /// Each test uses its own date because they share one database.
 /// </summary>
 public class BookingTests(ApiFactory factory) : IClassFixture<ApiFactory>, IDisposable
@@ -23,20 +25,25 @@ public class BookingTests(ApiFactory factory) : IClassFixture<ApiFactory>, IDisp
     /// <summary>10:00 India time on the given January 2027 day.</summary>
     private static DateTimeOffset TenAm(int day) => new(2027, 1, day, 4, 30, 0, TimeSpan.Zero);
 
-    private Task<HttpResponseMessage> Book(DateTimeOffset start, string email = "patient@example.com", int doctorId = 1) =>
+    private Task<HttpResponseMessage> Book(DateTimeOffset start, string email = "patient@example.com", int doctorId = 1, string? visitType = "InPerson") =>
         _client.PostAsJsonAsync("/api/appointments", new
         {
-            doctorId, startUtc = start, patientName = "Test Patient", patientEmail = email, patientPhone = "+91 9876543210",
+            doctorId, startUtc = start, visitType, patientName = "Test Patient", patientEmail = email, patientPhone = "+91 9876543210",
         });
 
     private async Task<List<DateTime>> Slots(string date) =>
         (await _client.GetFromJsonAsync<List<DateTime>>($"/api/doctors/1/slots?date={date}"))!;
 
-    private static async Task<string> Token(HttpResponseMessage response)
+    private static readonly JsonSerializerOptions Json =
+        new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    private static async Task<AppointmentResponse> Read(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<AppointmentResponse>())!.Token;
+        return (await response.Content.ReadFromJsonAsync<AppointmentResponse>(Json))!;
     }
+
+    private static async Task<string> Token(HttpResponseMessage response) => (await Read(response)).Token;
 
     [Fact]
     public async Task Slots_follow_working_hours_in_clinic_time()
@@ -81,7 +88,7 @@ public class BookingTests(ApiFactory factory) : IClassFixture<ApiFactory>, IDisp
         var token = await Token(await Book(TenAm(6)));
         Assert.DoesNotContain(TenAm(6).UtcDateTime, await Slots("2027-01-06"));
 
-        var found = await _client.GetFromJsonAsync<AppointmentResponse>($"/api/appointments/{token}");
+        var found = await _client.GetFromJsonAsync<AppointmentResponse>($"/api/appointments/{token}", Json);
         Assert.Equal("Confirmed", found!.Status);
         Assert.Equal(TenAm(6).UtcDateTime, found.StartUtc);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/appointments/wrong")).StatusCode);
@@ -173,6 +180,58 @@ public class BookingTests(ApiFactory factory) : IClassFixture<ApiFactory>, IDisp
         await factory.SendDueEmailsAsync();
         Assert.StartsWith("Appointment cancelled", Assert.Single(factory.Emails.Sent, e => e.To == email).Subject);
         await Token(await Book(TenAm(15), "next@example.com"));
+    }
+
+    [Fact]
+    public async Task Sample_data_has_every_city_and_department()
+    {
+        var locations = await _client.GetFromJsonAsync<List<LocationResponse>>("/api/locations");
+        var doctors = await _client.GetFromJsonAsync<List<DoctorResponse>>("/api/doctors");
+        Assert.Equal(10, locations!.Count);
+        Assert.Equal(20, doctors!.Count(d => d.LocationId != null));
+        Assert.Equal(20, doctors!.Where(d => d.LocationId != null).Select(d => d.Department).Distinct().Count());
+        Assert.All(locations, l => Assert.Equal(2, doctors!.Count(d => d.LocationId == l.Id)));
+    }
+
+    [Fact]
+    public async Task In_person_booking_records_the_city_and_online_booking_does_not()
+    {
+        const string email = "visit@example.com";
+        var visit = await Read(await Book(TenAm(18), email));
+        var online = await Read(await Book(TenAm(18).AddMinutes(15), email, visitType: "Online"));
+        Assert.Equal((VisitType.InPerson, VisitType.Online), (visit.VisitType, online.VisitType));
+        Assert.NotNull(visit.Location);
+        Assert.Null(online.Location);
+
+        await factory.SendDueEmailsAsync();
+        var bodies = factory.Emails.Sent.Where(e => e.To == email).Select(e => e.Body).ToList();
+        Assert.Contains(bodies, b => b.Contains($"in-person visit at our {visit.Location} hospital"));
+        Assert.Contains(bodies, b => b.Contains("online consultation"));
+    }
+
+    [Fact]
+    public async Task Online_and_in_person_bookings_share_the_same_slots()
+    {
+        await Token(await Book(TenAm(19), visitType: "Online"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Book(TenAm(19))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Visit_type_must_be_valid()
+    {
+        foreach (var value in new[] { null, "Telepathy" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await Book(TenAm(23), visitType: value)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Doctor_without_a_location_can_only_be_booked_online()
+    {
+        var doctor = new Doctor { Name = "Online Doctor", Department = "Test", Specialty = "Test" };
+        doctor.Schedules.Add(new() { DayOfWeek = TenAm(25).DayOfWeek, StartTime = new(10, 0), EndTime = new(11, 0) });
+        await factory.WithDbAsync(async db => { db.Doctors.Add(doctor); await db.SaveChangesAsync(); });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Book(TenAm(25), doctorId: doctor.Id)).StatusCode);
+        await Token(await Book(TenAm(25), doctorId: doctor.Id, visitType: "Online"));
     }
 
     [Fact]

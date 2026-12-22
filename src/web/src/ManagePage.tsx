@@ -37,8 +37,17 @@ export function ManagePage({ token, clinic }: { token: string; clinic: Clinic })
           <dl>
             <dt>Patient</dt><dd>{appointment.patientName}</dd>
             <dt>Doctor</dt><dd>{appointment.doctorName} ({appointment.specialty})</dd>
+            <dt>Visit</dt>
+            <dd>
+              {appointment.visitType === 'Online'
+                ? 'Online consultation'
+                : `At the hospital${appointment.location ? ` in ${appointment.location}` : ''}`}
+            </dd>
             <dt>Time</dt><dd>{formatDateTime(appointment.startUtc, clinic.timeZone)}</dd>
           </dl>
+          {upcoming && appointment.visitType === 'Online' && (
+            <p>We will contact you with the details for joining your consultation.</p>
+          )}
           {upcoming && <p>We are emailing you a confirmation. Its link opens this page again.</p>}
         </>
       )}

@@ -41,6 +41,9 @@ namespace DoctorAppointment.Api.Data.Migrations
                     b.Property<DateTime>("EndTimeUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("int");
+
                     b.Property<string>("PatientEmail")
                         .IsRequired()
                         .HasMaxLength(254)
@@ -65,10 +68,19 @@ namespace DoctorAppointment.Api.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("VisitType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("InPerson");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AccessToken")
                         .IsUnique();
+
+                    b.HasIndex("LocationId");
 
                     b.HasIndex("DoctorId", "StartTimeUtc")
                         .IsUnique()
@@ -86,8 +98,16 @@ namespace DoctorAppointment.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Department")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<int?>("LocationId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -103,6 +123,8 @@ namespace DoctorAppointment.Api.Data.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LocationId");
 
                     b.ToTable("Doctors", t =>
                         {
@@ -161,6 +183,27 @@ namespace DoctorAppointment.Api.Data.Migrations
                     b.ToTable("DoctorSchedules");
                 });
 
+            modelBuilder.Entity("DoctorAppointment.Api.Data.Location", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Locations");
+                });
+
             modelBuilder.Entity("DoctorAppointment.Api.Data.Notification", b =>
                 {
                     b.Property<long>("Id")
@@ -208,7 +251,24 @@ namespace DoctorAppointment.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("DoctorAppointment.Api.Data.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Doctor");
+
+                    b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("DoctorAppointment.Api.Data.Doctor", b =>
+                {
+                    b.HasOne("DoctorAppointment.Api.Data.Location", "Location")
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Location");
                 });
 
             modelBuilder.Entity("DoctorAppointment.Api.Data.DoctorLeave", b =>

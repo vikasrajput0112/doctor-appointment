@@ -5,6 +5,7 @@ namespace DoctorAppointment.Api.Data;
 
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<Location> Locations => Set<Location>();
     public DbSet<Doctor> Doctors => Set<Doctor>();
     public DbSet<DoctorSchedule> DoctorSchedules => Set<DoctorSchedule>();
     public DbSet<DoctorLeave> DoctorLeaves => Set<DoctorLeave>();
@@ -16,10 +17,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.Entity<Location>(e =>
+        {
+            e.Property(l => l.Name).HasMaxLength(100);
+            e.HasIndex(l => l.Name).IsUnique();
+        });
+
         model.Entity<Doctor>(e =>
         {
             e.Property(d => d.Name).HasMaxLength(100);
+            e.Property(d => d.Department).HasMaxLength(100);
             e.Property(d => d.Specialty).HasMaxLength(100);
+            e.HasOne(d => d.Location).WithMany().HasForeignKey(d => d.LocationId).OnDelete(DeleteBehavior.Restrict);
             e.ToTable(t => t.HasCheckConstraint("CK_Doctors_SlotMinutes", "[SlotMinutes] BETWEEN 5 AND 240"));
         });
 
@@ -32,6 +41,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(a => a.PatientPhone).HasMaxLength(20);
             // Concurrency token: if two cancel requests race, only one takes effect.
             e.Property(a => a.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            // Bookings made before online consultations existed were all in person.
+            e.Property(a => a.VisitType).HasConversion<string>().HasMaxLength(20)
+                .HasDefaultValue(VisitType.InPerson).HasSentinel((VisitType)(-1));
+            e.HasOne(a => a.Location).WithMany().HasForeignKey(a => a.LocationId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(a => a.AccessToken).IsUnique();
             e.HasOne(a => a.Doctor).WithMany().HasForeignKey(a => a.DoctorId).OnDelete(DeleteBehavior.Restrict);
 

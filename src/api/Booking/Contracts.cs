@@ -11,6 +11,9 @@ public class BookingRequest
     [Required]
     public DateTimeOffset? StartUtc { get; set; }
 
+    [Required, EnumDataType(typeof(VisitType))]
+    public VisitType? VisitType { get; set; }
+
     [Required, StringLength(100, MinimumLength = 2)]
     public string PatientName { get; set; } = "";
 
@@ -22,13 +25,15 @@ public class BookingRequest
 }
 
 public record ClinicResponse(string Name, string TimeZone, DateOnly Today, int MaxDaysAhead);
-public record DoctorResponse(int Id, string Name, string Specialty, int SlotMinutes);
+public record LocationResponse(int Id, string Name);
+public record DoctorResponse(
+    int Id, string Name, string Department, string Specialty, int? LocationId, int SlotMinutes);
 
 public record AppointmentResponse(
     string Token, string DoctorName, string Specialty, DateTime StartUtc, DateTime EndUtc,
-    string Status, string PatientName)
+    string Status, string PatientName, VisitType VisitType, string? Location)
 {
     public static AppointmentResponse From(Appointment a) => new(
         a.AccessToken, a.Doctor!.Name, a.Doctor.Specialty, a.StartTimeUtc, a.EndTimeUtc,
-        a.Status.ToString(), a.PatientName);
+        a.Status.ToString(), a.PatientName, a.VisitType, a.Location?.Name);
 }

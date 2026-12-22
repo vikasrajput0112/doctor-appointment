@@ -4,7 +4,7 @@ Patients choose a hospital visit or an online consultation, pick a doctor, book 
 
 ## What works now
 
-- Hospital visits: choose a city, then a department and doctor in that city
+- Hospital visits: choose a department and doctor, and optionally narrow by city
 - Online consultations: choose any doctor from any city
 - Free slots worked out from working hours, leave and existing bookings
 - Instant booking; the database refuses two active bookings for the same doctor and time

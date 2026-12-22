@@ -13,7 +13,7 @@ export function BookingPage({ clinic }: { clinic: Clinic }) {
   const [locations, setLocations] = useState<Location[]>()
   const [visitType, setVisitType] = useState<VisitType>('InPerson')
   const [locationId, setLocationId] = useState<number>()
-  const [chosenDepartment, setDepartment] = useState('')
+  const [department, setDepartment] = useState('')
   const [chosenDoctorId, setDoctorId] = useState<number>()
   const [date, setDate] = useState(clinic.today)
   const [slots, setSlots] = useState<string[]>()
@@ -22,15 +22,17 @@ export function BookingPage({ clinic }: { clinic: Clinic }) {
   const [saving, setSaving] = useState(false)
   const latestRequest = useRef(0)
 
-  // Online patients can see any doctor; in-person patients see the doctors in their chosen city.
   const inPerson = visitType === 'InPerson'
-  const reachable = (doctors ?? []).filter((d) => !inPerson || (locationId && d.locationId === locationId))
-  const departments = [...new Set(reachable.map((d) => d.department))].sort()
-  // A department or doctor picked earlier stops counting once the other choices rule it out.
-  const department = departments.includes(chosenDepartment) ? chosenDepartment : ''
-  const matching = reachable.filter((d) => !department || d.department === department)
-  const doctorId = (matching.length === 1 ? matching[0] : matching.find((d) => d.id === chosenDoctorId))?.id
-  const city = locations?.find((l) => l.id === locationId)?.name
+  const cityName = (id?: number | null) => locations?.find((l) => l.id === id)?.name
+  const departments = [...new Set(doctors?.map((d) => d.department))].sort()
+  const inDepartment = (doctors ?? []).filter(
+    (d) => (!department || d.department === department) && (!inPerson || d.locationId !== null))
+  // The city only matters for hospital visits. Online patients can see any doctor.
+  const matching = inDepartment.filter((d) => !inPerson || !locationId || d.locationId === locationId)
+  // A doctor picked earlier stops counting once the other choices rule them out.
+  const doctor = matching.length === 1 ? matching[0] : matching.find((d) => d.id === chosenDoctorId)
+  const doctorId = doctor?.id
+  const otherCities = [...new Set(inDepartment.map((d) => d.locationId))]
 
   useEffect(() => {
     Promise.all([api.doctors(), api.locations()]).then(
@@ -108,27 +110,30 @@ export function BookingPage({ clinic }: { clinic: Clinic }) {
           {inPerson && (
             <label>
               City
-              <select required value={locationId ?? ''} disabled={saving}
-                onChange={(e) => setLocationId(Number(e.target.value))}>
-                <option value="" disabled>Choose a city</option>
+              <select value={locationId ?? ''} disabled={saving}
+                onChange={(e) => setLocationId(Number(e.target.value) || undefined)}>
+                <option value="">All cities</option>
                 {locations?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             </label>
           )}
           <label>
             Department
-            <select value={department} disabled={saving || !reachable.length}
-              onChange={(e) => setDepartment(e.target.value)}>
+            <select value={department} disabled={saving} onChange={(e) => setDepartment(e.target.value)}>
               <option value="">All departments</option>
               {departments.map((d) => <option key={d}>{d}</option>)}
             </select>
           </label>
           <label>
             Doctor
-            <select required value={doctorId ?? ''} disabled={saving || !reachable.length}
+            <select required value={doctorId ?? ''} disabled={saving || !matching.length}
               onChange={(e) => setDoctorId(Number(e.target.value))}>
               <option value="" disabled>Choose a doctor</option>
-              {matching.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.specialty})</option>)}
+              {matching.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} ({d.specialty}{inPerson && `, ${cityName(d.locationId)}`})
+                </option>
+              ))}
             </select>
           </label>
           <label>
@@ -137,18 +142,25 @@ export function BookingPage({ clinic }: { clinic: Clinic }) {
               max={addDays(clinic.today, clinic.maxDaysAhead)} onChange={(e) => setDate(e.target.value)} />
           </label>
         </div>
-        {city && inPerson && (
-          <p className="hint">
-            {reachable.length ? `These are the departments in ${city}.` : `No doctors are available in ${city} yet.`}{' '}
-            For any other department, choose online consultation.
-          </p>
+        {doctors && inPerson && locationId && !matching.length && (
+          <div className="notice" role="status">
+            <p>There is no {department} doctor in {cityName(locationId)}. You can choose:</p>
+            <div className="actions">
+              {department && otherCities.map((id) => (
+                <button key={id} type="button" className="secondary" onClick={() => setLocationId(id!)}>
+                  Visit in {cityName(id)}
+                </button>
+              ))}
+              <button type="button" className="secondary" onClick={() => setVisitType('Online')}>
+                Consult online
+              </button>
+            </div>
+          </div>
         )}
 
         <fieldset disabled={saving}>
           <legend>Available times</legend>
-          {doctors && !doctorId && (
-            <p className="hint">Choose {inPerson && !locationId ? 'a city and doctor' : 'a doctor'} to see free times.</p>
-          )}
+          {doctors && !doctorId && <p className="hint">Choose a doctor to see free times.</p>}
           {doctorId && date && !slots && !error && <p>Loading times…</p>}
           {slots?.length === 0 && <p>No free times on this date. Please try another day.</p>}
           <div className="slots">
@@ -165,7 +177,7 @@ export function BookingPage({ clinic }: { clinic: Clinic }) {
         <fieldset hidden={!slot} disabled={saving}>
           <legend>Your details</legend>
           {slot && (
-            <p>{formatDateTime(slot, clinic.timeZone)}, {inPerson ? `at the hospital in ${city}` : 'online consultation'}</p>
+            <p>{formatDateTime(slot, clinic.timeZone)}, {inPerson ? `at the hospital in ${cityName(doctor?.locationId)}` : 'online consultation'}</p>
           )}
           <label>Full name<input name="name" required minLength={2} maxLength={100} autoComplete="name" /></label>
           <label>Email<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>

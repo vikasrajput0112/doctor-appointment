@@ -1,0 +1,6 @@
+# Copy this file to terraform.tfvars and fill it in. terraform.tfvars is never committed.
+subscription_id = "00000000-0000-0000-0000-000000000000"
+sql_admin_login = "you@example.com"
+
+# Set to false if you are only a Contributor. Change it to true and apply again once you are an Owner.
+create_role_assignments = true

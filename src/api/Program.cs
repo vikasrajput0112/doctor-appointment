@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Azure.Communication.Email;
 using Azure.Identity;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using DoctorAppointment.Api;
 using DoctorAppointment.Api.Admin;
 using DoctorAppointment.Api.Booking;
@@ -11,6 +12,9 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
+
+if (config["APPLICATIONINSIGHTS_CONNECTION_STRING"] is { Length: > 0 })
+    builder.Services.AddOpenTelemetry().UseAzureMonitor();
 
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -68,21 +72,25 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
     StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : 500,
 });
 app.UseStatusCodePages();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
 
-if (app.Environment.IsDevelopment())
+var addingAdmin = args is ["add-admin", _, ..];
+if (app.Environment.IsDevelopment() || config.GetValue<bool>("Database:MigrateOnStartup"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
-    await DemoData.SeedAsync(db);
+    // add-admin is also used from a developer's computer against the live database, which must not get sample doctors.
+    if (app.Environment.IsDevelopment() && !addingAdmin) await DemoData.SeedAsync(db);
 }
 
-if (args is ["add-admin", var adminName, ..])
+if (addingAdmin)
 {
-    Environment.ExitCode = await AddAdminCommand.RunAsync(app.Services, adminName);
+    Environment.ExitCode = await AddAdminCommand.RunAsync(app.Services, args[1]);
     return;
 }
 
+app.UseWebsite();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapHealthChecks("/health");

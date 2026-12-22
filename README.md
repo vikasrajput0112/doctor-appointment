@@ -22,11 +22,10 @@ Patients choose a hospital visit or an online consultation, pick a doctor, book 
 - Checking that a patient's phone or email is really theirs. Anyone can currently book under any name or email, so add this (for example an OTP) before going live
 - Rescheduling
 - Video calls: online bookings are recorded, but staff must send the joining details themselves
-- Azure resources and deployment
 
 ## Run it on your computer
 
-You need the .NET 9 SDK, Node.js 18 or later, and SQL Server LocalDB (included with Visual Studio).
+You need the .NET 10 SDK, Node.js 18 or later, and SQL Server LocalDB (included with Visual Studio).
 
 Terminal 1, from the project folder:
 
@@ -80,19 +79,58 @@ Tests use their own temporary database and delete it afterwards.
 | `src/api` | .NET API, database and email sending |
 | `src/web` | React website |
 | `tests/api` | API tests |
-| `.github/workflows` | Build and tests on every pull request |
+| `infra` | Azure resources and database setup |
+| `.github/workflows` | Build, tests and deployment |
 
 ## Settings outside development
 
 | Setting | Meaning |
 |---|---|
 | `ConnectionStrings__Default` | Azure SQL connection string |
+| `Database__MigrateOnStartup` | `true` creates and updates the tables when the app starts |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` in Azure, so the app knows that visitors use HTTPS |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Optional: sends errors and performance data to Application Insights |
 | `Clinic__WebsiteUrl` | Public website address, used in email links |
 | `Email__AcsEndpoint` | Azure Communication Services endpoint |
 | `Email__SenderAddress` | Verified sender address |
 
 Keep real values out of this repository. The API signs in to the email service with its managed identity.
-Database migrations run automatically only in development.
+Database migrations run automatically in development, and elsewhere only with `Database__MigrateOnStartup`.
+
+## Deploy to Azure
+
+One App Service runs both the website and the API. The Terraform files in `infra` create every resource.
+You need Terraform 1.9 or later, the Azure CLI and the Owner role. A Contributor can create everything except the two role
+assignments: set `create_role_assignments = false`, and apply again with `true` once you are an Owner.
+
+Copy `infra/terraform.tfvars.example` to `infra/terraform.tfvars`, fill it in, then:
+
+```powershell
+az login
+terraform -chdir=infra init
+terraform -chdir=infra plan -out main.tfplan
+terraform -chdir=infra apply main.tfplan
+```
+
+`plan` only shows what would be created. Keep `infra/terraform.tfstate` safe and private: Terraform needs it for later changes,
+and it contains access keys. `terraform destroy` deletes everything, including the database with all bookings.
+
+After creating the resources, signed in as the database administrator, let the website use the database and add the staff logins:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File infra/setup-database.ps1 -Name WEBSITE-NAME -Admins NAME1,NAME2
+```
+
+Then add these to the GitHub repository (Settings, Secrets and variables, Actions); `terraform -chdir=infra output` shows the values. Until the variable exists, nothing is deployed.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `AZURE_CLIENT_ID` | Client ID of the `WEBSITE-NAME-github` identity |
+| Secret | `AZURE_TENANT_ID` | Azure tenant ID |
+| Secret | `AZURE_SUBSCRIPTION_ID` | Azure subscription ID |
+| Variable | `AZURE_WEBAPP_NAME` | Website name |
+
+Every push to `main` then runs the tests and deploys.
 
 ## Changing the database
 

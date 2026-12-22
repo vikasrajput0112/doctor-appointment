@@ -13,3 +13,11 @@ TestResults/
 appsettings.*.local.json
 # Development emails contain patient details
 sent-emails/
+# The website is built into this folder when deploying
+src/api/wwwroot/
+# Terraform state contains access keys
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan

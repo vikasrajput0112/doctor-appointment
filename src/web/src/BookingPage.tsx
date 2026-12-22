@@ -1,9 +1,10 @@
 import { Building2, Video } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, type Slot, type VisitType } from './api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, ApiError, type VisitType } from './api'
 import { DoctorAvatar } from './DoctorAvatar'
-import { addDays, formatDateTime, formatTime } from './format'
+import { addDays, formatDateTime } from './format'
 import { useSite } from './site'
+import { SlotPicker, useSlots } from './SlotPicker'
 
 /** The address can choose a doctor in advance: #/book?doctor=5&visit=Online */
 export function BookingPage({ query }: { query: URLSearchParams }) {
@@ -14,11 +15,8 @@ export function BookingPage({ query }: { query: URLSearchParams }) {
   const [department, setDepartment] = useState(requested?.department ?? '')
   const [chosenDoctorId, setDoctorId] = useState(requested?.id)
   const [date, setDate] = useState(clinic.today)
-  const [slots, setSlots] = useState<Slot[]>()
-  const [slot, setSlot] = useState<string>()
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const latestRequest = useRef(0)
 
   const inPerson = visitType === 'InPerson'
   const inDepartment = doctors.filter(
@@ -30,24 +28,8 @@ export function BookingPage({ query }: { query: URLSearchParams }) {
   const doctorId = doctor?.id
   const otherCities = [...new Set(inDepartment.map((d) => d.locationId))]
 
-  const loadSlots = useCallback(async () => {
-    // Ignore a slow reply for a doctor or date the patient has already moved away from.
-    const request = ++latestRequest.current
-    setSlots(undefined)
-    setSlot(undefined)
-    if (!doctorId || !date) return
-    try {
-      const result = await api.slots(doctorId, date)
-      if (request === latestRequest.current) setSlots(result)
-    } catch (e) {
-      if (request === latestRequest.current) setError((e as Error).message)
-    }
-  }, [doctorId, date])
-
-  useEffect(() => {
-    setError('')
-    void loadSlots()
-  }, [loadSlots])
+  const { slots, slot, setSlot, reload } = useSlots(api.slots, doctorId, date, (e) => setError(e.message))
+  useEffect(() => setError(''), [doctorId, date])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,7 +50,7 @@ export function BookingPage({ query }: { query: URLSearchParams }) {
     } catch (e) {
       setError((e as Error).message)
       setSaving(false)
-      if (e instanceof ApiError && e.status === 409) await loadSlots()
+      if (e instanceof ApiError && e.status === 409) await reload()
     }
   }
 
@@ -151,26 +133,7 @@ export function BookingPage({ query }: { query: URLSearchParams }) {
             </label>
             {!doctorId && <p className="hint">Choose a doctor to see free times.</p>}
             {doctorId && date && !slots && !error && <p className="hint">Loading times…</p>}
-            {slots?.length === 0 && <p>No free times on this date. Please try another day.</p>}
-            {slots && slots.length > 0 && !slots.some((s) => s.available) && (
-              <p>Every time on this date is booked. Please try another day.</p>
-            )}
-            {slots && slots.length > 0 && (
-              <ul className="legend">
-                <li className="free">Available</li>
-                <li className="taken">Booked</li>
-                <li className="chosen">Your choice</li>
-              </ul>
-            )}
-            <div className="choices times" role="radiogroup" aria-label="Available times">
-              {slots?.map(({ startUtc, available }) => (
-                <label key={startUtc} className={available ? 'choice free' : 'choice taken'}>
-                  <input type="radio" name="slot" required disabled={!available} checked={startUtc === slot}
-                    onChange={() => setSlot(startUtc)} />
-                  <span>{formatTime(startUtc, clinic.timeZone)}{!available && <small>Booked</small>}</span>
-                </label>
-              ))}
-            </div>
+            {slots && <SlotPicker slots={slots} chosen={slot} onChoose={setSlot} timeZone={clinic.timeZone} />}
           </fieldset>
 
           {/* Hidden rather than removed, so typed details survive if the slot is taken and another is needed. */}

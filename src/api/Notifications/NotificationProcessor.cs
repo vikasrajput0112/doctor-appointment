@@ -38,7 +38,7 @@ public class NotificationProcessor(
             try
             {
                 var (subject, body) = Compose(item);
-                await sender.SendAsync(item.Appointment!.PatientEmail, subject, body, ct);
+                await sender.SendAsync(item.Appointment!.PatientEmail!, subject, body, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

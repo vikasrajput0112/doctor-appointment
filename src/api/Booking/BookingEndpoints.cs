@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using DoctorAppointment.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -16,7 +15,9 @@ public static class BookingEndpoints
             DateOnly.FromDateTime(clinic.Value.ToLocal(clock.GetUtcNow().UtcDateTime)),
             clinic.Value.MaxDaysAhead));
 
+        // Cities where every doctor has left are not shown to patients.
         api.MapGet("/locations", (AppDbContext db, CancellationToken ct) => db.Locations.AsNoTracking()
+            .Where(l => db.Doctors.Any(d => d.LocationId == l.Id && d.IsActive))
             .OrderBy(l => l.Name)
             .Select(l => new LocationResponse(l.Id, l.Name))
             .ToListAsync(ct));
@@ -32,33 +33,33 @@ public static class BookingEndpoints
 
         api.MapPost("/appointments", async (BookingRequest request, BookingService booking, CancellationToken ct) =>
         {
-            var errors = new List<ValidationResult>();
-            if (!Validator.TryValidateObject(request, new ValidationContext(request), errors, validateAllProperties: true))
-                return Results.ValidationProblem(errors
-                    .GroupBy(e => e.MemberNames.FirstOrDefault() ?? "")
-                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage ?? "Invalid value.").ToArray()));
+            if (Validation.Check(request) is { } invalid) return invalid;
 
-            var (outcome, appointment) = await booking.BookAsync(request, ct);
-            return outcome switch
-            {
-                BookingOutcome.Booked => Results.Created(
-                    $"/api/appointments/{appointment!.AccessToken}", AppointmentResponse.From(appointment)),
-                BookingOutcome.DoctorNotFound => Results.NotFound(),
-                BookingOutcome.OnlineOnly => Results.Problem(
-                    "This doctor offers online consultations only.", statusCode: 400),
-                _ => Results.Problem("This slot is no longer available. Please choose another time.", statusCode: 409),
-            };
+            return ToResult(await booking.BookAsync(new(
+                request.DoctorId, request.StartUtc!.Value.UtcDateTime, request.VisitType!.Value,
+                request.PatientName, request.PatientPhone, request.PatientEmail), ct));
         });
 
         api.MapGet("/appointments/{token}", async (string token, BookingService booking, CancellationToken ct) =>
             await booking.FindAsync(token, ct) is { } a ? Results.Ok(AppointmentResponse.From(a)) : Results.NotFound());
 
         api.MapPost("/appointments/{token}/cancel", async (string token, BookingService booking, CancellationToken ct) =>
-            await booking.CancelAsync(token, ct) switch
-            {
-                CancelOutcome.Cancelled => Results.NoContent(),
-                CancelOutcome.NotFound => Results.NotFound(),
-                _ => Results.Problem("This appointment has already started and cannot be cancelled.", statusCode: 409),
-            });
+            ToResult(await booking.CancelAsync(token, ct)));
     }
+
+    public static IResult ToResult((BookingOutcome Outcome, Appointment? Appointment) result) => result.Outcome switch
+    {
+        BookingOutcome.Booked => Results.Created(
+            $"/api/appointments/{result.Appointment!.AccessToken}", AppointmentResponse.From(result.Appointment)),
+        BookingOutcome.DoctorNotFound => Results.Problem("This doctor is not taking bookings.", statusCode: 404),
+        BookingOutcome.OnlineOnly => Results.Problem("This doctor offers online consultations only.", statusCode: 400),
+        _ => Results.Problem("This slot is no longer available. Please choose another time.", statusCode: 409),
+    };
+
+    public static IResult ToResult(CancelOutcome outcome) => outcome switch
+    {
+        CancelOutcome.Cancelled => Results.NoContent(),
+        CancelOutcome.NotFound => Results.NotFound(),
+        _ => Results.Problem("This appointment has already started and cannot be cancelled.", statusCode: 409),
+    };
 }

@@ -9,13 +9,20 @@ namespace DoctorAppointment.Api.Booking;
 public enum BookingOutcome { Booked, DoctorNotFound, SlotUnavailable, OnlineOnly }
 public enum CancelOutcome { Cancelled, NotFound, AlreadyStarted }
 
+/// <summary>A booking to make. <paramref name="AddedBy"/> is the admin's user id for walk-in patients.</summary>
+public record NewBooking(
+    int DoctorId, DateTime StartUtc, VisitType VisitType,
+    string PatientName, string PatientPhone, string? PatientEmail, string? AddedBy = null);
+
 public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, TimeProvider clock)
 {
     private readonly ClinicOptions _clinic = options.Value;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     /// <summary>Upcoming slots on a clinic-local date, free and booked, or null if the doctor does not exist.</summary>
-    public async Task<List<SlotResponse>?> GetSlotsAsync(int doctorId, DateOnly date, CancellationToken ct)
+    /// <param name="includeCurrent">Also offer the slot in progress now, for patients already at the desk.</param>
+    public async Task<List<SlotResponse>?> GetSlotsAsync(
+        int doctorId, DateOnly date, CancellationToken ct, bool includeCurrent = false)
     {
         var doctor = await db.Doctors.AsNoTracking()
             .Include(d => d.Schedules.Where(s => s.DayOfWeek == date.DayOfWeek))
@@ -35,7 +42,7 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
             for (var start = date.ToDateTime(period.StartTime); start + length <= end; start += length)
             {
                 var utc = TimeZoneInfo.ConvertTimeToUtc(start, _clinic.Zone);
-                if (utc > Now) slots.Add(utc);
+                if ((includeCurrent ? utc + length : utc) > Now) slots.Add(utc);
             }
         }
         if (slots.Count == 0) return [];
@@ -55,12 +62,12 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
     }
 
     public async Task<(BookingOutcome Outcome, Appointment? Appointment)> BookAsync(
-        BookingRequest request, CancellationToken ct)
+        NewBooking request, CancellationToken ct)
     {
-        var start = request.StartUtc!.Value.UtcDateTime;
+        var start = request.StartUtc;
         var localDate = DateOnly.FromDateTime(_clinic.ToLocal(start));
 
-        var slots = await GetSlotsAsync(request.DoctorId, localDate, ct);
+        var slots = await GetSlotsAsync(request.DoctorId, localDate, ct, includeCurrent: request.AddedBy is not null);
         if (slots is null) return (BookingOutcome.DoctorNotFound, null);
         if (!slots.Contains(new SlotResponse(start, Available: true))) return (BookingOutcome.SlotUnavailable, null);
 
@@ -74,21 +81,25 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
             AccessToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
             DoctorId = doctor.Id,
             Doctor = doctor,
-            VisitType = request.VisitType!.Value,
+            VisitType = request.VisitType,
             Location = inPerson ? doctor.Location : null,
             StartTimeUtc = start,
             EndTimeUtc = start.AddMinutes(doctor.SlotMinutes),
             Status = AppointmentStatus.Confirmed,
             PatientName = request.PatientName.Trim(),
-            PatientEmail = request.PatientEmail.Trim(),
+            PatientEmail = request.PatientEmail?.Trim(),
             PatientPhone = request.PatientPhone.Trim(),
             CreatedUtc = Now,
+            AddedBy = request.AddedBy,
         };
-        appointment.Notifications.Add(new() { Type = NotificationType.Confirmation, NextAttemptUtc = Now });
+        if (appointment.PatientEmail is not null)
+        {
+            appointment.Notifications.Add(new() { Type = NotificationType.Confirmation, NextAttemptUtc = Now });
 
-        var remindAt = start.AddHours(-_clinic.ReminderHoursBefore);
-        if (remindAt > Now)
-            appointment.Notifications.Add(new() { Type = NotificationType.Reminder, NextAttemptUtc = remindAt });
+            var remindAt = start.AddHours(-_clinic.ReminderHoursBefore);
+            if (remindAt > Now)
+                appointment.Notifications.Add(new() { Type = NotificationType.Reminder, NextAttemptUtc = remindAt });
+        }
 
         db.Appointments.Add(appointment);
         try
@@ -109,21 +120,28 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
         db.Appointments.AsNoTracking().Include(a => a.Doctor).Include(a => a.Location)
             .SingleOrDefaultAsync(a => a.AccessToken == token, ct);
 
-    public async Task<CancelOutcome> CancelAsync(string token, CancellationToken ct)
+    public Task<CancelOutcome> CancelAsync(string token, CancellationToken ct) =>
+        CancelAsync(db.Appointments.Where(a => a.AccessToken == token), ct);
+
+    public Task<CancelOutcome> CancelAsync(Guid id, CancellationToken ct) =>
+        CancelAsync(db.Appointments.Where(a => a.Id == id), ct);
+
+    private async Task<CancelOutcome> CancelAsync(IQueryable<Appointment> query, CancellationToken ct)
     {
-        var appointment = await db.Appointments
+        var appointment = await query
             .Include(a => a.Notifications.Where(n => n.SentUtc == null))
-            .SingleOrDefaultAsync(a => a.AccessToken == token, ct);
+            .SingleOrDefaultAsync(ct);
         if (appointment is null) return CancelOutcome.NotFound;
         if (appointment.Status == AppointmentStatus.Cancelled) return CancelOutcome.Cancelled;
         if (appointment.StartTimeUtc <= Now) return CancelOutcome.AlreadyStarted;
 
         appointment.Status = AppointmentStatus.Cancelled;
         db.Notifications.RemoveRange(appointment.Notifications);
-        db.Notifications.Add(new()
-        {
-            AppointmentId = appointment.Id, Type = NotificationType.Cancellation, NextAttemptUtc = Now,
-        });
+        if (appointment.PatientEmail is not null)
+            db.Notifications.Add(new()
+            {
+                AppointmentId = appointment.Id, Type = NotificationType.Cancellation, NextAttemptUtc = Now,
+            });
         try
         {
             await db.SaveChangesAsync(ct);

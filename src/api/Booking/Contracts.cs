@@ -3,7 +3,7 @@ using DoctorAppointment.Api.Data;
 
 namespace DoctorAppointment.Api.Booking;
 
-public class BookingRequest
+public abstract class PatientRequest
 {
     [Range(1, int.MaxValue)]
     public int DoctorId { get; set; }
@@ -11,17 +11,28 @@ public class BookingRequest
     [Required]
     public DateTimeOffset? StartUtc { get; set; }
 
-    [Required, EnumDataType(typeof(VisitType))]
-    public VisitType? VisitType { get; set; }
-
     [Required, StringLength(100, MinimumLength = 2)]
     public string PatientName { get; set; } = "";
 
-    [Required, EmailAddress, StringLength(254)]
-    public string PatientEmail { get; set; } = "";
-
     [Required, RegularExpression(@"^\+?[0-9][0-9 \-]{8,18}$", ErrorMessage = "Enter a valid phone number.")]
     public string PatientPhone { get; set; } = "";
+}
+
+/// <summary>A patient booking on the website.</summary>
+public class BookingRequest : PatientRequest
+{
+    [Required, EnumDataType(typeof(VisitType))]
+    public VisitType? VisitType { get; set; }
+
+    [Required, EmailAddress, StringLength(254)]
+    public string PatientEmail { get; set; } = "";
+}
+
+/// <summary>Staff registering a patient at the hospital, who may not have an email address.</summary>
+public class WalkInRequest : PatientRequest
+{
+    [EmailAddress, StringLength(254)]
+    public string? PatientEmail { get; set; }
 }
 
 public record ClinicResponse(string Name, string TimeZone, DateOnly Today, int MaxDaysAhead);

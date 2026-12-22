@@ -64,6 +64,10 @@ namespace DoctorAppointment.Api.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<string>("AddedBy")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
 
@@ -77,7 +81,6 @@ namespace DoctorAppointment.Api.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("PatientEmail")
-                        .IsRequired()
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
 

@@ -10,12 +10,15 @@ Patients choose a hospital visit or an online consultation, pick a doctor, book 
 - Free times in green and booked times in red, worked out from working hours, leave and existing bookings
 - Instant booking; the database refuses two active bookings for the same doctor and time
 - Confirmation, reminder (24 hours before) and cancellation emails, with retries
-- Staff login at `/#/admin`, with a list of all bookings and filters. Patients book without a login
+- Staff login at `/#/admin`. Patients book without a login. Staff can:
+  - see all bookings, cancel upcoming ones, and delete those where the patient did not come
+  - book walk-in patients, with or without an email address
+  - onboard, edit and offboard doctors, including new departments and cities
 - A private link for the patient to view or cancel the booking
 
 ## Not built yet
 
-- Doctor login, and admin screens for editing doctors, working hours and leave
+- Doctor login, and a screen for doctors' leave days
 - Checking that a patient's phone or email is really theirs. Anyone can currently book under any name or email, so add this (for example an OTP) before going live
 - Rescheduling
 - Video calls: online bookings are recorded, but staff must send the joining details themselves

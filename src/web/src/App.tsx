@@ -90,7 +90,7 @@ export function App() {
         {!site && !error && <p className="wrap page">Loading…</p>}
         {/* Keys restart a page when its address changes, so it picks up the new choices. */}
         {site && (
-          page === 'admin' ? <AdminPage clinic={site.clinic} />
+          page === 'admin' ? <AdminPage screen={token} onDoctorsChanged={load} />
             : page === 'booking' && token ? <ManagePage key={token} token={token} />
               : page === 'book' ? <BookingPage key={query} query={new URLSearchParams(query)} />
                 : page === 'doctors' ? <DoctorsPage key={query} query={new URLSearchParams(query)} />

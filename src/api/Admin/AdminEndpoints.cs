@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using DoctorAppointment.Api.Booking;
 using DoctorAppointment.Api.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -10,9 +11,9 @@ namespace DoctorAppointment.Api.Admin;
 public record LoginRequest(string? Username, string? Password);
 public record AdminResponse(string Username);
 public record AdminAppointmentResponse(
-    Guid Id, string PatientName, string PatientPhone, string PatientEmail,
+    Guid Id, string PatientName, string PatientPhone, string? PatientEmail,
     string DoctorName, string Department, VisitType VisitType, string? Location,
-    DateTime StartUtc, DateTime CreatedUtc, AppointmentStatus Status);
+    DateTime StartUtc, DateTime CreatedUtc, AppointmentStatus Status, string? AddedBy);
 
 public static class AdminEndpoints
 {
@@ -69,8 +70,40 @@ public static class AdminEndpoints
                 .Select(a => new AdminAppointmentResponse(
                     a.Id, a.PatientName, a.PatientPhone, a.PatientEmail,
                     a.Doctor!.Name, a.Doctor.Department, a.VisitType, a.Location!.Name,
-                    a.StartTimeUtc, a.CreatedUtc, a.Status))
+                    a.StartTimeUtc, a.CreatedUtc, a.Status, a.AddedBy))
                 .ToListAsync(ct));
         });
+
+        // Walk-in patients, registered by staff at the desk.
+        admin.MapPost("/appointments", async (
+            WalkInRequest request, ClaimsPrincipal user, BookingService booking, CancellationToken ct) =>
+        {
+            if (Validation.Check(request) is { } invalid) return invalid;
+            return BookingEndpoints.ToResult(await booking.BookAsync(new(
+                request.DoctorId, request.StartUtc!.Value.UtcDateTime, VisitType.InPerson,
+                request.PatientName, request.PatientPhone, request.PatientEmail, user.Identity!.Name), ct));
+        });
+
+        admin.MapPost("/appointments/{id:guid}/cancel", async (Guid id, BookingService booking, CancellationToken ct) =>
+            BookingEndpoints.ToResult(await booking.CancelAsync(id, ct)));
+
+        admin.MapDelete("/appointments/{id:guid}", async (
+            Guid id, ClaimsPrincipal user, AppDbContext db, TimeProvider clock, ILoggerFactory logs, CancellationToken ct) =>
+        {
+            // An upcoming patient must be told first, so those bookings have to be cancelled before deleting.
+            var now = clock.GetUtcNow().UtcDateTime;
+            var deleted = await db.Appointments
+                .Where(a => a.Id == id && (a.Status == AppointmentStatus.Cancelled || a.StartTimeUtc <= now))
+                .ExecuteDeleteAsync(ct);
+            if (deleted == 0)
+                return await db.Appointments.AnyAsync(a => a.Id == id, ct)
+                    ? Results.Problem("Cancel this appointment before deleting it, so the patient is told.", statusCode: 409)
+                    : Results.NotFound();
+
+            logs.CreateLogger("Admin").LogInformation("{Admin} deleted appointment {Id}", user.Identity!.Name, id);
+            return Results.NoContent();
+        });
+
+        admin.MapDoctorEndpoints();
     }
 }

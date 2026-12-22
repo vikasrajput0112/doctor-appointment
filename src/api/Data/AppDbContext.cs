@@ -41,6 +41,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(a => a.PatientName).HasMaxLength(100);
             e.Property(a => a.PatientEmail).HasMaxLength(254);
             e.Property(a => a.PatientPhone).HasMaxLength(20);
+            e.Property(a => a.AddedBy).HasMaxLength(50);
             // Concurrency token: if two cancel requests race, only one takes effect.
             e.Property(a => a.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             // Bookings made before online consultations existed were all in person.

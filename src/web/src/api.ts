@@ -35,7 +35,7 @@ export interface AdminAppointment {
   id: string
   patientName: string
   patientPhone: string
-  patientEmail: string
+  patientEmail: string | null
   doctorName: string
   department: string
   visitType: VisitType
@@ -43,7 +43,27 @@ export interface AdminAppointment {
   startUtc: string
   createdUtc: string
   status: 'Confirmed' | 'Cancelled'
+  /** The admin who registered a walk-in patient. */
+  addedBy: string | null
 }
+export interface WalkIn {
+  doctorId: number
+  startUtc: string
+  patientName: string
+  patientPhone: string
+  patientEmail: string | null
+}
+export interface DoctorDetails {
+  name: string
+  department: string
+  specialty: string
+  /** Null for doctors who only consult online. */
+  city: string | null
+  slotMinutes: number
+  days: string[]
+  sessions: { start: string; end: string }[]
+}
+export interface AdminDoctor extends DoctorDetails { id: number; isActive: boolean; upcomingAppointments: number }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -65,29 +85,35 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   throw new ApiError(response.status, fieldErrors || problem?.detail || 'Something went wrong. Please try again.')
 }
 
+const json = (method: string, body: unknown): RequestInit => ({
+  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+})
+
 export const api = {
   clinic: () => call<Clinic>('/clinic'),
   locations: () => call<Location[]>('/locations'),
   doctors: () => call<Doctor[]>('/doctors'),
   slots: (doctorId: number, date: string) => call<Slot[]>(`/doctors/${doctorId}/slots?date=${date}`),
   book: (request: BookingRequest) =>
-    call<Appointment>('/appointments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-    }),
+    call<Appointment>('/appointments', json('POST', request)),
   appointment: (token: string) => call<Appointment>(`/appointments/${encodeURIComponent(token)}`),
   cancel: (token: string) => call<void>(`/appointments/${encodeURIComponent(token)}/cancel`, { method: 'POST' }),
   admin: {
     me: () => call<{ username: string }>('/admin/me'),
     login: (username: string, password: string) =>
-      call<{ username: string }>('/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      }),
+      call<{ username: string }>('/admin/login', json('POST', { username, password })),
     logout: () => call<void>('/admin/logout', { method: 'POST' }),
     appointments: (from: string, to: string) =>
       call<AdminAppointment[]>(`/admin/appointments?from=${from}&to=${to}`),
+    addWalkIn: (patient: WalkIn) => call<Appointment>('/admin/appointments', json('POST', patient)),
+    cancelAppointment: (id: string) => call<void>(`/admin/appointments/${id}/cancel`, { method: 'POST' }),
+    deleteAppointment: (id: string) => call<void>(`/admin/appointments/${id}`, { method: 'DELETE' }),
+    doctors: () => call<AdminDoctor[]>('/admin/doctors'),
+    addDoctor: (doctor: DoctorDetails) => call<{ id: number }>('/admin/doctors', json('POST', doctor)),
+    updateDoctor: (id: number, doctor: DoctorDetails) => call<void>(`/admin/doctors/${id}`, json('PUT', doctor)),
+    offboard: (id: number, cancelAppointments: boolean) =>
+      call<void>(`/admin/doctors/${id}/offboard`, json('POST', { cancelAppointments })),
+    onboard: (id: number) => call<void>(`/admin/doctors/${id}/onboard`, { method: 'POST' }),
+    slots: (doctorId: number, date: string) => call<Slot[]>(`/admin/doctors/${doctorId}/slots?date=${date}`),
   },
 }

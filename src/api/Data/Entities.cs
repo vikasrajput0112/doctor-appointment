@@ -66,9 +66,16 @@ public class Appointment
     public DateTime EndTimeUtc { get; set; }
     public AppointmentStatus Status { get; set; }
     public required string PatientName { get; set; }
-    public required string PatientEmail { get; set; }
+
+    /// <summary>Always given for online bookings. Optional for walk-in patients, who then get no emails.</summary>
+    public string? PatientEmail { get; set; }
+
     public required string PatientPhone { get; set; }
     public DateTime CreatedUtc { get; set; }
+
+    /// <summary>The admin who registered a walk-in patient. Null when the patient booked on the website.</summary>
+    public string? AddedBy { get; set; }
+
     public List<Notification> Notifications { get; set; } = [];
 }
 

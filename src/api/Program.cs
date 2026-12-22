@@ -2,9 +2,11 @@ using System.Text.Json.Serialization;
 using Azure.Communication.Email;
 using Azure.Identity;
 using DoctorAppointment.Api;
+using DoctorAppointment.Api.Admin;
 using DoctorAppointment.Api.Booking;
 using DoctorAppointment.Api.Data;
 using DoctorAppointment.Api.Notifications;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,6 +21,24 @@ builder.Services.Configure<ClinicOptions>(config.GetSection("Clinic"));
 builder.Services.AddDbContext<AppDbContext>((sp, o) => o.UseSqlServer(
     sp.GetRequiredService<IConfiguration>().GetConnectionString("Default"),
     sql => sql.EnableRetryOnFailure()));
+builder.Services.AddScoped<AdminAccounts>();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
+{
+    o.Cookie.Name = "admin";
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SameSite = SameSiteMode.Strict; // other websites cannot make requests as the admin
+    o.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    o.ExpireTimeSpan = TimeSpan.FromHours(8);
+    o.SlidingExpiration = false;
+    // This is an API: answer "not signed in" instead of redirecting to a login page.
+    o.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddAuthorization();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<NotificationProcessor>();
 builder.Services.AddHostedService<NotificationWorker>();
@@ -57,8 +77,17 @@ if (app.Environment.IsDevelopment())
     await DemoData.SeedAsync(db);
 }
 
+if (args is ["add-admin", var adminName, ..])
+{
+    Environment.ExitCode = await AddAdminCommand.RunAsync(app.Services, adminName);
+    return;
+}
+
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapHealthChecks("/health");
 app.MapBookingEndpoints();
+app.MapAdminEndpoints();
 app.Run();
 
 public partial class Program;

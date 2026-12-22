@@ -4,16 +4,19 @@ Patients choose a hospital visit or an online consultation, pick a doctor, book 
 
 ## What works now
 
+- Hospital website: home page, departments, doctor search and hospital locations
 - Hospital visits: choose a department and doctor, and optionally narrow by city
 - Online consultations: choose any doctor from any city
-- Free slots worked out from working hours, leave and existing bookings
+- Free times in green and booked times in red, worked out from working hours, leave and existing bookings
 - Instant booking; the database refuses two active bookings for the same doctor and time
 - Confirmation, reminder (24 hours before) and cancellation emails, with retries
+- Staff login at `/#/admin`, with a list of all bookings and filters. Patients book without a login
 - A private link for the patient to view or cancel the booking
 
 ## Not built yet
 
-- Login, and the doctor and admin screens. **Do not put this on the public internet with real patient data before login is added**: anyone can currently book under any name or email.
+- Doctor login, and admin screens for editing doctors, working hours and leave
+- Checking that a patient's phone or email is really theirs. Anyone can currently book under any name or email, so add this (for example an OTP) before going live
 - Rescheduling
 - Video calls: online bookings are recorded, but staff must send the joining details themselves
 - Azure resources and deployment
@@ -39,6 +42,25 @@ npm run dev
 Open http://localhost:5173. The first run creates the `DoctorAppointment` database with sample data: 10 cities and 20 doctors
 (see `src/api/Data/DemoData.cs`).
 Emails are not really sent in development: they are saved as text files in `src/api/sent-emails`.
+
+## Change the website
+
+| To change | Edit |
+|---|---|
+| Hospital name | `Clinic:Name` in `src/api/appsettings.json`, then restart the API |
+| Colours | The list at the top of `src/web/src/styles.css` |
+| Department descriptions and icons | `src/web/src/departments.ts` |
+| Home page text | `src/web/src/HomePage.tsx` |
+
+## Add an admin or change a password
+
+```powershell
+dotnet run --project src/api -- add-admin NAME
+```
+
+It asks for the password (at least 8 characters). Only a one-way hash is stored in the database.
+Never put passwords in the code. Running it again for the same name changes the password and unlocks the account.
+Five wrong passwords lock an account for 15 minutes. Stop the API first if it is running from the same folder.
 
 ## Run the tests
 

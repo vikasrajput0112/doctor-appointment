@@ -12,6 +12,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<Notification> Notifications => Set<Notification>();
 
+    public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
         builder.Properties<DateTime>().HaveConversion<UtcConverter>();
 
@@ -53,6 +55,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .IsUnique()
                 .HasDatabaseName("UX_Doctor_Slot")
                 .HasFilter("[Status] <> N'Cancelled'");
+        });
+
+        model.Entity<AdminUser>(e =>
+        {
+            e.Property(u => u.Username).HasMaxLength(50);
+            e.Property(u => u.PasswordHash).HasMaxLength(200);
+            e.HasIndex(u => u.Username).IsUnique();
         });
 
         model.Entity<Notification>(e =>

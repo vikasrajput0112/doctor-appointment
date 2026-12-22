@@ -9,6 +9,7 @@ export interface Doctor {
   locationId: number | null
   slotMinutes: number
 }
+export interface Slot { startUtc: string; available: boolean }
 export type VisitType = 'InPerson' | 'Online'
 export interface Appointment {
   token: string
@@ -28,6 +29,20 @@ export interface BookingRequest {
   patientName: string
   patientEmail: string
   patientPhone: string
+}
+
+export interface AdminAppointment {
+  id: string
+  patientName: string
+  patientPhone: string
+  patientEmail: string
+  doctorName: string
+  department: string
+  visitType: VisitType
+  location: string | null
+  startUtc: string
+  createdUtc: string
+  status: 'Confirmed' | 'Cancelled'
 }
 
 export class ApiError extends Error {
@@ -54,7 +69,7 @@ export const api = {
   clinic: () => call<Clinic>('/clinic'),
   locations: () => call<Location[]>('/locations'),
   doctors: () => call<Doctor[]>('/doctors'),
-  slots: (doctorId: number, date: string) => call<string[]>(`/doctors/${doctorId}/slots?date=${date}`),
+  slots: (doctorId: number, date: string) => call<Slot[]>(`/doctors/${doctorId}/slots?date=${date}`),
   book: (request: BookingRequest) =>
     call<Appointment>('/appointments', {
       method: 'POST',
@@ -63,4 +78,16 @@ export const api = {
     }),
   appointment: (token: string) => call<Appointment>(`/appointments/${encodeURIComponent(token)}`),
   cancel: (token: string) => call<void>(`/appointments/${encodeURIComponent(token)}/cancel`, { method: 'POST' }),
+  admin: {
+    me: () => call<{ username: string }>('/admin/me'),
+    login: (username: string, password: string) =>
+      call<{ username: string }>('/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      }),
+    logout: () => call<void>('/admin/logout', { method: 'POST' }),
+    appointments: (from: string, to: string) =>
+      call<AdminAppointment[]>(`/admin/appointments?from=${from}&to=${to}`),
+  },
 }

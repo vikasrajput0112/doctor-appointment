@@ -31,8 +31,12 @@ public class BookingTests(ApiFactory factory) : IClassFixture<ApiFactory>, IDisp
             doctorId, startUtc = start, visitType, patientName = "Test Patient", patientEmail = email, patientPhone = "+91 9876543210",
         });
 
+    private async Task<List<SlotResponse>> AllSlots(string date) =>
+        (await _client.GetFromJsonAsync<List<SlotResponse>>($"/api/doctors/1/slots?date={date}"))!;
+
+    /// <summary>Start times that can still be booked.</summary>
     private async Task<List<DateTime>> Slots(string date) =>
-        (await _client.GetFromJsonAsync<List<DateTime>>($"/api/doctors/1/slots?date={date}"))!;
+        (await AllSlots(date)).Where(s => s.Available).Select(s => s.StartUtc).ToList();
 
     private static readonly JsonSerializerOptions Json =
         new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
@@ -92,6 +96,18 @@ public class BookingTests(ApiFactory factory) : IClassFixture<ApiFactory>, IDisp
         Assert.Equal("Confirmed", found!.Status);
         Assert.Equal(TenAm(6).UtcDateTime, found.StartUtc);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/appointments/wrong")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Booked_slots_are_listed_as_unavailable_until_cancelled()
+    {
+        var token = await Token(await Book(TenAm(26)));
+        var slots = await AllSlots("2027-01-26");
+        Assert.Equal(24, slots.Count);
+        Assert.Equal(TenAm(26).UtcDateTime, Assert.Single(slots, s => !s.Available).StartUtc);
+
+        await _client.PostAsync($"/api/appointments/{token}/cancel", null);
+        Assert.All(await AllSlots("2027-01-26"), s => Assert.True(s.Available));
     }
 
     [Fact]

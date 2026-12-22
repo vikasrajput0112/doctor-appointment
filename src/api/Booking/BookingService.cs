@@ -14,8 +14,8 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
     private readonly ClinicOptions _clinic = options.Value;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    /// <summary>Free slot start times (UTC) for a clinic-local date, or null if the doctor does not exist.</summary>
-    public async Task<List<DateTime>?> GetFreeSlotsAsync(int doctorId, DateOnly date, CancellationToken ct)
+    /// <summary>Upcoming slots on a clinic-local date, free and booked, or null if the doctor does not exist.</summary>
+    public async Task<List<SlotResponse>?> GetSlotsAsync(int doctorId, DateOnly date, CancellationToken ct)
     {
         var doctor = await db.Doctors.AsNoTracking()
             .Include(d => d.Schedules.Where(s => s.DayOfWeek == date.DayOfWeek))
@@ -49,7 +49,9 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
             .ToListAsync(ct);
 
         // Compare ranges, not just start times, so older bookings still block time if the slot length changes.
-        return slots.Where(s => !booked.Any(b => b.StartTimeUtc < s + length && b.EndTimeUtc > s)).ToList();
+        return slots
+            .Select(s => new SlotResponse(s, !booked.Any(b => b.StartTimeUtc < s + length && b.EndTimeUtc > s)))
+            .ToList();
     }
 
     public async Task<(BookingOutcome Outcome, Appointment? Appointment)> BookAsync(
@@ -58,9 +60,9 @@ public class BookingService(AppDbContext db, IOptions<ClinicOptions> options, Ti
         var start = request.StartUtc!.Value.UtcDateTime;
         var localDate = DateOnly.FromDateTime(_clinic.ToLocal(start));
 
-        var free = await GetFreeSlotsAsync(request.DoctorId, localDate, ct);
-        if (free is null) return (BookingOutcome.DoctorNotFound, null);
-        if (!free.Contains(start)) return (BookingOutcome.SlotUnavailable, null);
+        var slots = await GetSlotsAsync(request.DoctorId, localDate, ct);
+        if (slots is null) return (BookingOutcome.DoctorNotFound, null);
+        if (!slots.Contains(new SlotResponse(start, Available: true))) return (BookingOutcome.SlotUnavailable, null);
 
         var doctor = await db.Doctors.Include(d => d.Location).SingleAsync(d => d.Id == request.DoctorId, ct);
         var inPerson = request.VisitType == VisitType.InPerson;

@@ -72,6 +72,16 @@ public class Appointment
     public List<Notification> Notifications { get; set; } = [];
 }
 
+/// <summary>Hospital staff who can see all bookings.</summary>
+public class AdminUser
+{
+    public int Id { get; set; }
+    public required string Username { get; set; }
+    public required string PasswordHash { get; set; }
+    public int FailedAttempts { get; set; }
+    public DateTime? LockedUntilUtc { get; set; }
+}
+
 public enum NotificationType { Confirmation, Reminder, Cancellation }
 
 /// <summary>An email to send. Saved in the same transaction as the booking so it cannot get lost.</summary>

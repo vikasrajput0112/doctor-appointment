@@ -25,6 +25,9 @@ public class BookingRequest
 }
 
 public record ClinicResponse(string Name, string TimeZone, DateOnly Today, int MaxDaysAhead);
+/// <summary>Says only whether a time is taken, never by whom.</summary>
+public record SlotResponse(DateTime StartUtc, bool Available);
+
 public record LocationResponse(int Id, string Name);
 public record DoctorResponse(
     int Id, string Name, string Department, string Specialty, int? LocationId, int SlotMinutes);

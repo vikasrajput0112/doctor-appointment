@@ -1,8 +1,11 @@
+import { CircleCheck, CircleX } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api, ApiError, type Appointment, type Clinic } from './api'
+import { api, ApiError, type Appointment } from './api'
 import { formatDateTime } from './format'
+import { link, useSite } from './site'
 
-export function ManagePage({ token, clinic }: { token: string; clinic: Clinic }) {
+export function ManagePage({ token }: { token: string }) {
+  const { clinic } = useSite()
   const [appointment, setAppointment] = useState<Appointment>()
   const [error, setError] = useState('')
   const [asking, setAsking] = useState(false)
@@ -28,12 +31,18 @@ export function ManagePage({ token, clinic }: { token: string; clinic: Clinic })
 
   const upcoming = appointment?.status === 'Confirmed' && new Date(appointment.startUtc) > new Date()
 
+  const cancelled = appointment?.status === 'Cancelled'
+
   return (
-    <>
+    <div className="wrap page narrow">
       {!appointment && !error && <p>Loading…</p>}
+      {!appointment && error && <h1>Appointment</h1>}
       {appointment && (
-        <>
-          <h1>{appointment.status === 'Confirmed' ? 'Appointment confirmed' : 'Appointment cancelled'}</h1>
+        <section className="panel ticket">
+          <div className={cancelled ? 'result cancelled' : 'result'}>
+            {cancelled ? <CircleX size={40} aria-hidden="true" /> : <CircleCheck size={40} aria-hidden="true" />}
+            <h1>{cancelled ? 'Appointment cancelled' : 'Appointment confirmed'}</h1>
+          </div>
           <dl>
             <dt>Patient</dt><dd>{appointment.patientName}</dd>
             <dt>Doctor</dt><dd>{appointment.doctorName} ({appointment.specialty})</dd>
@@ -49,22 +58,23 @@ export function ManagePage({ token, clinic }: { token: string; clinic: Clinic })
             <p>We will contact you with the details for joining your consultation.</p>
           )}
           {upcoming && <p>We are emailing you a confirmation. Its link opens this page again.</p>}
-        </>
+        </section>
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        {upcoming && !asking && (
-          <button className="secondary" onClick={() => setAsking(true)}>Cancel appointment</button>
-        )}
-        {asking && (
+        {asking ? (
           <>
             <span>Cancel this appointment?</span>
             <button className="danger" disabled={busy} onClick={cancel}>Yes, cancel it</button>
             <button className="secondary" disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
           </>
+        ) : (
+          <>
+            <a className="button" href={link('book')}>Book another appointment</a>
+            {upcoming && <button className="secondary" onClick={() => setAsking(true)}>Cancel appointment</button>}
+          </>
         )}
-        {!asking && <a href="#/">Book another appointment</a>}
       </div>
-    </>
+    </div>
   )
 }

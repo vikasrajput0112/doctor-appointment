@@ -28,7 +28,7 @@ public static class BookingEndpoints
             .ToListAsync(ct));
 
         api.MapGet("/doctors/{id:int}/slots", async (int id, DateOnly date, BookingService booking, CancellationToken ct) =>
-            await booking.GetFreeSlotsAsync(id, date, ct) is { } slots ? Results.Ok(slots) : Results.NotFound());
+            await booking.GetSlotsAsync(id, date, ct) is { } slots ? Results.Ok(slots) : Results.NotFound());
 
         api.MapPost("/appointments", async (BookingRequest request, BookingService booking, CancellationToken ct) =>
         {

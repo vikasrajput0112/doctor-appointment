@@ -1,0 +1,49 @@
+:root {
+  --ink: #17302d;
+  --muted: #58706c;
+  --line: #c9d6d3;
+  --brand: #0b6b5d;
+  --danger: #b3261e;
+  font-family: system-ui, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: #fff;
+  line-height: 1.5;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+header { padding: 16px 20px; background: var(--brand); }
+header a { color: #fff; font-weight: 600; font-size: 1.125rem; text-decoration: none; }
+main { max-width: 680px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { margin: 0 0 24px; font-size: 1.75rem; line-height: 1.2; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+label { display: block; font-weight: 600; margin-bottom: 16px; }
+input:not([type='radio']), select {
+  display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 6px; background: #fff; color: inherit; font: inherit; font-weight: 400;
+}
+fieldset { border: 0; margin: 16px 0 0; padding: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 12px; font-size: 1.125rem; font-weight: 600; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.slot { position: relative; margin: 0; font-weight: 400; }
+.slot input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.slot span {
+  display: grid; place-items: center; min-height: 44px; border: 1px solid var(--line); border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.slot input:hover + span { border-color: var(--brand); }
+.slot input:checked + span { background: var(--brand); border-color: var(--brand); color: #fff; }
+:focus-visible, .slot input:focus-visible + span { outline: 3px solid #e0a100; outline-offset: 2px; }
+button {
+  min-height: 44px; padding: 8px 20px; border: 1px solid var(--brand); border-radius: 6px;
+  background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: default; }
+button.secondary { background: #fff; color: var(--brand); }
+button.danger { background: var(--danger); border-color: var(--danger); }
+.error { color: var(--danger); font-weight: 600; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 24px; margin: 0 0 24px; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.actions a { color: var(--brand); }

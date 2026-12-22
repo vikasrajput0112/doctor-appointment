@@ -1,0 +1,15 @@
+bin/
+obj/
+node_modules/
+dist/
+.vs/
+.vscode/
+*.user
+*.log
+*.tsbuildinfo
+TestResults/
+.env
+.env.*
+appsettings.*.local.json
+# Development emails contain patient details
+sent-emails/

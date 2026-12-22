@@ -1,0 +1,67 @@
+namespace DoctorAppointment.Api.Data;
+
+public class Doctor
+{
+    public int Id { get; set; }
+    public required string Name { get; set; }
+    public required string Specialty { get; set; }
+    public int SlotMinutes { get; set; } = 15;
+    public bool IsActive { get; set; } = true;
+    public List<DoctorSchedule> Schedules { get; set; } = [];
+    public List<DoctorLeave> Leaves { get; set; } = [];
+}
+
+/// <summary>A weekly working period in clinic local time. A doctor can have several per day.</summary>
+public class DoctorSchedule
+{
+    public int Id { get; set; }
+    public int DoctorId { get; set; }
+    public DayOfWeek DayOfWeek { get; set; }
+    public TimeOnly StartTime { get; set; }
+    public TimeOnly EndTime { get; set; }
+}
+
+/// <summary>Whole days off, both dates included.</summary>
+public class DoctorLeave
+{
+    public int Id { get; set; }
+    public int DoctorId { get; set; }
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+}
+
+public enum AppointmentStatus { Confirmed, Cancelled }
+
+public class Appointment
+{
+    public Guid Id { get; set; }
+
+    /// <summary>Secret given only to the patient. Whoever holds it can view or cancel the booking.</summary>
+    public required string AccessToken { get; set; }
+
+    public int DoctorId { get; set; }
+    public Doctor? Doctor { get; set; }
+    public DateTime StartTimeUtc { get; set; }
+    public DateTime EndTimeUtc { get; set; }
+    public AppointmentStatus Status { get; set; }
+    public required string PatientName { get; set; }
+    public required string PatientEmail { get; set; }
+    public required string PatientPhone { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public List<Notification> Notifications { get; set; } = [];
+}
+
+public enum NotificationType { Confirmation, Reminder, Cancellation }
+
+/// <summary>An email to send. Saved in the same transaction as the booking so it cannot get lost.</summary>
+public class Notification
+{
+    public long Id { get; set; }
+    public Guid AppointmentId { get; set; }
+    public Appointment? Appointment { get; set; }
+    public NotificationType Type { get; set; }
+    public DateTime NextAttemptUtc { get; set; }
+    public DateTime? SentUtc { get; set; }
+    public int Attempts { get; set; }
+    public string? LastError { get; set; }
+}
